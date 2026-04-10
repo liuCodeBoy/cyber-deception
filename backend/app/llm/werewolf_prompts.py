@@ -6,12 +6,8 @@ from app.game.models import GameState, Role
 # ─── 通用辅助 ─────────────────────────────────────────────────────────────────
 
 def _alive_list(state: GameState) -> str:
-    """返回当前存活玩家的一行描述，标注哪个是真人。"""
-    parts = []
-    for p in state.players:
-        if p.alive:
-            label = f"{p.seat}号（真实人类玩家）" if p.is_human else f"{p.seat}号（AI）"
-            parts.append(label)
+    """返回当前存活玩家列表，不暴露谁是真人。"""
+    parts = [f"{p.seat}号" for p in state.players if p.alive]
     return "、".join(parts) if parts else "无"
 
 
@@ -41,7 +37,7 @@ def _base_context(state: GameState) -> str:
         f"当前第{state.day_index}天。\n"
         f"存活玩家：{_alive_list(state)}\n"
         f"已出局玩家：{_dead_list(state)}\n"
-        f"注意：{state.human_seat}号座位是真实人类玩家，其余均为AI玩家。\n"
+        "你不知道其他玩家的真实身份，必须通过发言和行为来推理。\n"
     )
 
 
@@ -109,13 +105,11 @@ def speech_system(state: GameState, seat: int) -> str:
     else:
         private_info = "你是平民，没有特殊技能，需要通过观察和逻辑推理找出狼人。\n"
 
-    human_seat = state.human_seat
     return (
         f"你正在扮演狼人杀游戏中的【{role_name}】角色。\n"
         f"你的座位：{seat}号。\n"
         f"{_base_context(state)}"
         f"{private_info}"
-        f"特别注意：{human_seat}号是真实人类玩家，他们的发言值得认真分析。\n"
         "现在是白天讨论阶段，所有存活玩家依次发言，发言内容对所有人公开。\n"
         "请结合公开信息和你的私有信息，发表你的看法（可分析谁是狼人、为自己辩护、质疑他人等）。\n"
         "inner_monologue 是你的内心真实分析，不对其他玩家展示。\n"

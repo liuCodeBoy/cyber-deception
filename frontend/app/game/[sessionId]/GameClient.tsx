@@ -12,29 +12,63 @@ import {
   submitWolfPick,
 } from "@/lib/api";
 
+/* ─── 常量 ──────────────────────────────────────────────── */
+
+const AVATARS = ["🐺", "🧙", "👨‍🌾", "🧝", "🦊", "🧛", "🏹"];
+const PLAYER_NAMES = ["阿尔法", "贝塔", "伽马", "德尔塔", "艾普西龙", "泽塔", "伊塔"];
+const SEAT_COLORS = [
+  "#ef4444", "#a78bfa", "#64748b", "#22c55e", "#f59e0b", "#ec4899", "#06b6d4",
+];
+
 const ROLE_CN: Record<string, string> = {
-  werewolf: "🐺 狼人",
-  seer: "🔮 预言家",
-  villager: "👤 平民",
+  werewolf: "狼人",
+  seer: "预言家",
+  villager: "平民",
+};
+const ROLE_ICON: Record<string, string> = {
+  werewolf: "🐺",
+  seer: "🔮",
+  villager: "👤",
+};
+const ROLE_COLOR: Record<string, string> = {
+  werewolf: "#ef4444",
+  seer: "#a78bfa",
+  villager: "#64748b",
 };
 
 const PHASE_CN: Record<string, string> = {
-  night_wolf: "🌙 夜晚 · 狼人行动",
-  night_seer: "🌙 夜晚 · 预言家查验",
-  day_speech: "☀️ 白天 · 公开讨论",
-  day_vote: "🗳️ 白天 · 投票放逐",
-  day_resolve: "📊 结算中",
-  game_over: "🏁 游戏结束",
-  setup: "⏳ 准备中",
+  night_wolf: "夜晚 · 狼人行动",
+  night_seer: "夜晚 · 预言家查验",
+  day_speech: "白天 · 公开讨论",
+  day_vote: "白天 · 投票放逐",
+  day_resolve: "结算中",
+  game_over: "游戏结束",
+  setup: "准备中",
+};
+const PHASE_ICON: Record<string, string> = {
+  night_wolf: "🌙",
+  night_seer: "🔮",
+  day_speech: "☀️",
+  day_vote: "🗳️",
+  day_resolve: "⚖️",
+  game_over: "🏁",
+  setup: "⏳",
 };
 
 function roleCn(r: string | null): string {
   return r ? ROLE_CN[r] || r : "???";
 }
-
+function roleIcon(r: string | null): string {
+  return r ? ROLE_ICON[r] || "❓" : "❓";
+}
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
+function seatName(seat: number, humanSeat: number): string {
+  return seat === humanSeat ? "你" : `${PLAYER_NAMES[seat]}`;
+}
+
+/* ─── 主组件 ──────────────────────────────────────────── */
 
 export default function GameClient({
   sessionId,
@@ -111,13 +145,12 @@ export default function GameClient({
     }
   }
 
-  /* ── 加载 / 错误 ────────────────────────────────────── */
-
+  /* ── 加载 / 错误 ── */
   if (loadErr && !s) {
     return (
       <main style={{ padding: 32, maxWidth: 560, margin: "0 auto" }}>
         <div className="card" style={{ textAlign: "center" }}>
-          <p style={{ color: "#f85149", fontSize: 16 }}>{loadErr}</p>
+          <p style={{ color: "var(--red)", fontSize: 16 }}>{loadErr}</p>
           <Link href="/" style={{ display: "inline-block", marginTop: 16 }}>
             <button className="primary">返回大厅重新开局</button>
           </Link>
@@ -128,690 +161,1000 @@ export default function GameClient({
 
   if (!s) {
     return (
-      <main style={{ padding: 32, textAlign: "center" }}>
-        <p style={{ fontSize: 18, color: "#8b949e" }}>加载中…</p>
+      <main
+        style={{
+          minHeight: "100vh",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 48 }} className="animate-float">🐺</div>
+          <p style={{ fontSize: 16, color: "var(--text-muted)", marginTop: 16 }}>
+            正在进入游戏…
+          </p>
+        </div>
       </main>
     );
   }
 
-  /* ── 状态计算 ────────────────────────────────────── */
-
+  /* ── 状态计算 ── */
   const isMyTurn = s.waiting?.kind === "human" && s.waiting.seat === humanSeat;
-  const aliveTargets = s.players_summary.filter((p) => p.alive && p.seat !== humanSeat);
+  const aliveTargets = s.players_summary.filter(
+    (p) => p.alive && p.seat !== humanSeat,
+  );
   const isOver = s.phase === "game_over";
   const isNight = s.phase === "night_wolf" || s.phase === "night_seer";
-  const currentThinkingPhaseLabel =
-    aiThinkingSeat !== null
-      ? s.phase === "night_wolf"
-        ? "夜间行动"
-        : s.phase === "night_seer"
-          ? "查验目标"
-          : s.phase === "day_speech"
-            ? "组织发言"
-            : s.phase === "day_vote"
-              ? "投票决策"
-              : "思考"
-      : "";
 
   return (
-    <main style={{ maxWidth: 1060, margin: "0 auto", padding: "16px 16px 80px" }}>
-      {loadErr && (
-        <div
-          style={{
-            color: "#f85149",
-            marginBottom: 12,
-            padding: 12,
-            background: "#2a1215",
-            borderRadius: 8,
-            fontSize: 14,
-          }}
-        >
-          {loadErr}{" "}
-          <Link href="/">返回大厅</Link>
-        </div>
-      )}
+    <div style={{ minHeight: "100vh", position: "relative" }}>
+      {/* 夜晚蒙版 */}
+      {isNight && <div className="night-overlay" />}
 
-      {/* ══════ 顶部 ══════ */}
-      <header
+      <main
         style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 16,
+          maxWidth: 1120,
+          margin: "0 auto",
+          padding: "16px 20px 100px",
+          position: "relative",
+          zIndex: 20,
         }}
       >
-        <h1 style={{ fontSize: "1.2rem", margin: 0 }}>Cyber-Deception · 狼人杀</h1>
-        <Link href="/">
-          <button style={{ fontSize: 13 }}>返回大厅</button>
-        </Link>
-      </header>
-
-      {/* ══════ 状态栏 ══════ */}
-      <div
-        className="card"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr auto",
-          gap: 16,
-          marginBottom: 16,
-        }}
-      >
-        <div>
-          <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>
-            {PHASE_CN[s.phase] || s.phase}
-            <span
-              style={{
-                fontSize: 13,
-                color: "#8b949e",
-                marginLeft: 8,
-                fontWeight: 400,
-              }}
-            >
-              第 {s.day_index} 天
-            </span>
-          </div>
-          <div style={{ fontSize: 14, color: "#8b949e" }}>
-            你是{" "}
-            <strong style={{ color: "#e6edf3" }}>{roleCn(s.my_role)}</strong>
-            {s.my_faction === "wolf" ? (
-              <span style={{ color: "#f85149" }}>（狼人阵营）</span>
-            ) : (
-              <span style={{ color: "#3fb950" }}>（好人阵营）</span>
-            )}
-            {s.wolf_mates && s.wolf_mates.length > 0 && (
-              <span style={{ marginLeft: 8 }}>
-                狼队友：{s.wolf_mates.map((m) => `${m} 号`).join("、")}
-              </span>
-            )}
-          </div>
-        </div>
-        <div style={{ textAlign: "right", minWidth: 160 }}>
-          {aiThinkingSeat !== null && (
-            <div style={{ color: "#d29922", fontSize: 13 }}>
-              <span className="pulse-dot" /> {aiThinkingSeat} 号 AI 正在{currentThinkingPhaseLabel}…
-            </div>
-          )}
-          {isMyTurn && !busy && (
-            <span
-              style={{ color: "#3fb950", fontSize: 13, fontWeight: 600 }}
-            >
-              ✨ 轮到你行动了！
-            </span>
-          )}
-          {busy && (
-            <span style={{ color: "#d29922", fontSize: 13 }}>处理中…</span>
-          )}
-        </div>
-      </div>
-
-      {/* ══════ 玩家座位一览 ══════ */}
-      <div
-        style={{
-          display: "flex",
-          gap: 8,
-          flexWrap: "wrap",
-          marginBottom: 16,
-          justifyContent: "center",
-        }}
-      >
-        {s.players_summary.map((p) => {
-          const isMe = p.seat === humanSeat;
-          const isThinking = aiThinkingSeat === p.seat;
-          return (
-            <div
-              key={p.seat}
-              style={{
-                padding: "8px 14px",
-                borderRadius: 20,
-                fontSize: 13,
-                background: isThinking
-                  ? "#d2992222"
-                  : isMe
-                    ? "#1f6feb22"
-                    : "#21262d",
-                border: isThinking
-                  ? "1px solid #d29922"
-                  : isMe
-                    ? "1px solid #1f6feb"
-                    : "1px solid #30363d",
-                opacity: p.alive ? 1 : 0.35,
-                textDecoration: p.alive ? "none" : "line-through",
-                transition: "all 0.3s",
-                position: "relative" as const,
-              }}
-            >
-              {p.seat} 号{isMe ? "（你）" : ""}
-              {isOver && p.role ? ` ${roleCn(p.role)}` : ""}
-              {!p.alive && " 💀"}
-              {isThinking && (
-                <span
-                  style={{
-                    position: "absolute",
-                    top: -4,
-                    right: -4,
-                    width: 10,
-                    height: 10,
-                    borderRadius: "50%",
-                    background: "#d29922",
-                    animation: "pulse 1s infinite",
-                  }}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* ══════ 夜晚氛围提示 ══════ */}
-      {isNight && !isMyTurn && aiThinkingSeat !== null && (
-        <div
-          className="card"
-          style={{
-            textAlign: "center",
-            marginBottom: 16,
-            background: "#0d1117",
-            border: "1px solid #21262d",
-          }}
-        >
-          <div style={{ fontSize: 24, marginBottom: 8 }}>🌙</div>
-          <div style={{ fontSize: 14, color: "#8b949e" }}>
-            夜幕降临，{aiThinkingSeat} 号玩家正在暗中行动…
-          </div>
-        </div>
-      )}
-
-      {/* ══════ 游戏结束 ══════ */}
-      {isOver && (
-        <div className="card" style={{ marginBottom: 16, textAlign: "center" }}>
-          <h2 style={{ margin: "0 0 8px", fontSize: "1.3rem" }}>
-            {s.winner === "wolf" ? "🐺 狼人阵营获胜" : "🎉 好人阵营获胜"}
-          </h2>
-          <p style={{ color: "#8b949e", margin: "0 0 12px" }}>
-            {s.winner === "wolf"
-              ? "狼人成功隐藏了自己，好人未能识破欺骗。"
-              : "好人齐心协力，将所有狼人放逐出局！"}
-          </p>
+        {loadErr && (
           <div
+            className="animate-fade"
             style={{
-              display: "flex",
-              justifyContent: "center",
-              gap: 8,
-              flexWrap: "wrap",
+              color: "var(--red)",
+              marginBottom: 12,
+              padding: 12,
+              background: "var(--red-dim)",
+              borderRadius: 12,
+              fontSize: 14,
+              border: "1px solid var(--red)",
             }}
           >
-            {s.role_reveal?.map((p) => (
-              <div
-                key={p.seat}
+            {loadErr} <Link href="/">返回大厅</Link>
+          </div>
+        )}
+
+        {/* ═══ 顶部导航 ═══ */}
+        <header
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: 20,
+            padding: "12px 0",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span style={{ fontSize: 28 }}>🐺</span>
+            <div>
+              <h1
                 style={{
-                  padding: "8px 16px",
-                  borderRadius: 8,
-                  background:
-                    p.role === "werewolf" ? "#f8514922" : "#3fb95022",
-                  border: `1px solid ${p.role === "werewolf" ? "#f85149" : "#3fb950"}`,
-                  fontSize: 14,
+                  fontSize: "1.1rem",
+                  margin: 0,
+                  fontWeight: 700,
+                  background: "linear-gradient(135deg, #f6c843, #ef4444)",
+                  WebkitBackgroundClip: "text",
+                  WebkitTextFillColor: "transparent",
                 }}
               >
-                <strong>{p.seat} 号</strong>
-                {p.is_human ? "（你）" : ""}
-                <br />
-                <span>{roleCn(p.role)}</span>
-                <br />
-                <span style={{ fontSize: 12, color: "#8b949e" }}>
-                  {p.alive ? "存活" : "已出局"}
+                Cyber-Deception
+              </h1>
+              <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
+                第 {s.day_index} 天
+              </span>
+            </div>
+          </div>
+          <Link href="/">
+            <button style={{ fontSize: 13, padding: "8px 16px" }}>
+              退出对局
+            </button>
+          </Link>
+        </header>
+
+        {/* ═══ 阶段横幅 ═══ */}
+        <div
+          className="card animate-fade"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: 20,
+            padding: "16px 24px",
+            background: isNight
+              ? "linear-gradient(135deg, #0f1729, #1a1040)"
+              : isOver
+                ? "linear-gradient(135deg, #1a1f2b, #2a1f1f)"
+                : "linear-gradient(135deg, #1a1f2b, #1f2a1a)",
+            border: isNight
+              ? "1px solid #2a3060"
+              : "1px solid var(--border)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <span style={{ fontSize: 32 }}>{PHASE_ICON[s.phase] || "❓"}</span>
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 700 }}>
+                {PHASE_CN[s.phase] || s.phase}
+              </div>
+              <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
+                你是{" "}
+                <span
+                  style={{
+                    color: ROLE_COLOR[s.my_role || ""] || "var(--text)",
+                    fontWeight: 700,
+                  }}
+                >
+                  {roleIcon(s.my_role)} {roleCn(s.my_role)}
+                </span>
+                {s.my_faction === "wolf" ? (
+                  <span style={{ color: "var(--red)", marginLeft: 6 }}>
+                    · 狼人阵营
+                  </span>
+                ) : (
+                  <span style={{ color: "var(--green)", marginLeft: 6 }}>
+                    · 好人阵营
+                  </span>
+                )}
+                {s.wolf_mates && s.wolf_mates.length > 0 && (
+                  <span style={{ marginLeft: 8, color: "var(--text-dim)" }}>
+                    | 狼队友：
+                    {s.wolf_mates.map((m) => `${PLAYER_NAMES[m]}`).join("、")}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+          <div style={{ textAlign: "right" }}>
+            {aiThinkingSeat !== null && (
+              <div
+                style={{
+                  color: "var(--gold)",
+                  fontSize: 13,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                }}
+              >
+                <span className="pulse-dot" />
+                <span>
+                  {AVATARS[aiThinkingSeat]} {PLAYER_NAMES[aiThinkingSeat]}{" "}
+                  思考中…
                 </span>
               </div>
-            ))}
-          </div>
-          <Link href="/" style={{ display: "inline-block", marginTop: 16 }}>
-            <button className="primary">再来一局</button>
-          </Link>
-        </div>
-      )}
-
-      {/* ══════ 主体：时间线 + 右栏 ══════ */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 320px", gap: 16 }}>
-        {/* ── 公开时间线 ── */}
-        <div>
-          <h3 style={{ fontSize: 15, margin: "0 0 8px", color: "#8b949e" }}>
-            📢 公开信息时间线
-          </h3>
-          <div
-            ref={timelineRef}
-            className="card"
-            style={{ maxHeight: 520, overflowY: "auto", padding: 0 }}
-          >
-            {s.public_events.length === 0 && (
-              <p
-                style={{
-                  color: "#484f58",
-                  padding: 16,
-                  textAlign: "center",
-                }}
-              >
-                暂无信息，等待夜晚结束…
-              </p>
             )}
-            {s.public_events.map((ev, i) => {
-              const meta = (ev.meta || {}) as Record<string, unknown>;
-              const isSpeech = ev.kind === "speech";
-              const isVoteCast = ev.kind === "vote_cast";
-              const speaker = isSpeech ? (meta.speaker as number | undefined) : undefined;
-              const isHumanSpeech = speaker === humanSeat;
-              const voter = isVoteCast ? (meta.voter as number | undefined) : undefined;
-              const voteTarget = isVoteCast ? (meta.target as number | undefined) : undefined;
-              const isHumanVote = voter === humanSeat;
-
-              if (isSpeech) {
-                return (
-                  <div
-                    key={i}
-                    style={{
-                      padding: "12px 16px",
-                      borderBottom:
-                        i < s.public_events.length - 1
-                          ? "1px solid #21262d"
-                          : "none",
-                      background: isHumanSpeech ? "#1f6feb0a" : "transparent",
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: "#8b949e",
-                        marginBottom: 6,
-                        display: "flex",
-                        justifyContent: "space-between",
-                      }}
-                    >
-                      <span>
-                        💬{" "}
-                        <strong
-                          style={{
-                            color: isHumanSpeech ? "#58a6ff" : "#c9d1d9",
-                          }}
-                        >
-                          {typeof speaker === "number" ? speaker : "?"} 号玩家
-                        </strong>
-                        {isHumanSpeech && (
-                          <span style={{ color: "#58a6ff" }}>（你）</span>
-                        )}
-                      </span>
-                      <span>第 {ev.day} 天</span>
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 14,
-                        lineHeight: 1.7,
-                        padding: "8px 12px",
-                        background: isHumanSpeech ? "#1f6feb11" : "#161b2240",
-                        borderRadius: 8,
-                        borderLeft: isHumanSpeech
-                          ? "3px solid #1f6feb"
-                          : "3px solid #30363d",
-                      }}
-                    >
-                      {ev.text}
-                    </div>
-                  </div>
-                );
-              }
-
-              if (isVoteCast) {
-                return (
-                  <div
-                    key={i}
-                    style={{
-                      padding: "8px 16px",
-                      borderBottom:
-                        i < s.public_events.length - 1
-                          ? "1px solid #21262d"
-                          : "none",
-                      background: isHumanVote ? "#a371f711" : "#161b2240",
-                    }}
-                  >
-                    <div style={{ fontSize: 13, color: "#a371f7" }}>
-                      🗳️{" "}
-                      <strong style={{ color: isHumanVote ? "#58a6ff" : "#c9d1d9" }}>
-                        {typeof voter === "number" ? voter : "?"} 号
-                      </strong>
-                      {isHumanVote && (
-                        <span style={{ color: "#58a6ff" }}>（你）</span>
-                      )}{" "}
-                      投票放逐 →{" "}
-                      <strong style={{ color: "#f85149" }}>
-                        {typeof voteTarget === "number" ? voteTarget : "?"} 号
-                      </strong>
-                    </div>
-                  </div>
-                );
-              }
-
-              return (
-                <div
-                  key={i}
-                  style={{
-                    padding: "10px 16px",
-                    borderBottom:
-                      i < s.public_events.length - 1
-                        ? "1px solid #21262d"
-                        : "none",
-                    background: "#161b2280",
-                  }}
-                >
-                  <div style={{ fontSize: 13, color: "#d29922" }}>
-                    📋 {ev.text}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* ── 右栏：AI 心里话 + 私有信息 ── */}
-        <div>
-          <h3 style={{ fontSize: 15, margin: "0 0 8px", color: "#8b949e" }}>
-            🧠 AI 内心独白
-          </h3>
-          <div className="card" style={{ maxHeight: 520, overflowY: "auto" }}>
-            {Object.keys(s.inner_monologues).length === 0 && (
-              <p
-                style={{
-                  color: "#484f58",
-                  textAlign: "center",
-                  fontSize: 13,
-                }}
-              >
-                AI 发言后将显示其内心真实想法
-              </p>
-            )}
-            {Object.entries(s.inner_monologues).map(([seat, lines]) => (
-              <div key={seat} style={{ marginBottom: 16 }}>
-                <div
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 600,
-                    marginBottom: 6,
-                    color: "#d29922",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
-                >
-                  🤖 {seat} 号玩家的内心
-                  {aiThinkingSeat === Number(seat) && (
-                    <span
-                      style={{
-                        fontSize: 11,
-                        color: "#8b949e",
-                        fontWeight: 400,
-                      }}
-                    >
-                      (思考中…)
-                    </span>
-                  )}
-                </div>
-                {lines.map((line, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      fontSize: 13,
-                      color: "#8b949e",
-                      padding: "8px 10px",
-                      background: "#0d1117",
-                      borderRadius: 6,
-                      marginBottom: 4,
-                      fontStyle: "italic",
-                      lineHeight: 1.6,
-                      borderLeft: "2px solid #d2992244",
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: 11,
-                        color: "#484f58",
-                        display: "block",
-                        marginBottom: 2,
-                      }}
-                    >
-                      第 {i + 1} 轮思考
-                    </span>
-                    {line}
-                  </div>
-                ))}
-              </div>
-            ))}
-
-            {s.seer_checks && s.seer_checks.length > 0 && (
+            {isMyTurn && !busy && (
               <div
                 style={{
-                  borderTop: "1px solid #30363d",
-                  paddingTop: 12,
-                  marginTop: 8,
+                  color: "var(--green)",
+                  fontSize: 14,
+                  fontWeight: 700,
                 }}
               >
-                <div
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 600,
-                    marginBottom: 6,
-                    color: "#a371f7",
-                  }}
-                >
-                  🔮 你的查验记录
-                </div>
-                {s.seer_checks.map((c, i) => (
-                  <div key={i} style={{ fontSize: 13, padding: "4px 0" }}>
-                    {c.target_seat} 号 →{" "}
-                    <span
-                      style={{
-                        color: c.is_wolf ? "#f85149" : "#3fb950",
-                        fontWeight: 600,
-                      }}
-                    >
-                      {c.is_wolf ? "🐺 狼人" : "👤 好人"}
-                    </span>
-                  </div>
-                ))}
+                ✨ 轮到你了！
               </div>
+            )}
+            {busy && (
+              <span style={{ color: "var(--gold)", fontSize: 13 }}>
+                处理中…
+              </span>
             )}
           </div>
         </div>
-      </div>
 
-      {/* ══════ 操作区 ══════ */}
-      {!isOver && !s.error && (
-        <div className="card" style={{ marginTop: 16 }}>
-          {!isMyTurn && aiThinkingSeat === null && !busy && (
-            <div
-              style={{ display: "flex", alignItems: "center", gap: 12 }}
-            >
-              <span style={{ color: "#8b949e", fontSize: 14 }}>
-                等待其他玩家行动…
-              </span>
-              <button
-                onClick={() => void onHumanAction(refresh)}
-                style={{ fontSize: 13 }}
+        {/* ═══ 桌面：玩家卡牌 ═══ */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(7, 1fr)",
+            gap: 10,
+            marginBottom: 20,
+          }}
+        >
+          {s.players_summary.map((p) => {
+            const isMe = p.seat === humanSeat;
+            const isThinking = aiThinkingSeat === p.seat;
+            const isDead = !p.alive;
+            const revealRole = isOver ? p.role : null;
+
+            return (
+              <div
+                key={p.seat}
+                className="animate-fade"
+                style={{
+                  position: "relative",
+                  background: isMe
+                    ? "linear-gradient(180deg, #1f6feb22, #1f6feb08)"
+                    : isDead
+                      ? "var(--bg-deep)"
+                      : "var(--bg-card)",
+                  border: isThinking
+                    ? "2px solid var(--gold)"
+                    : isMe
+                      ? "2px solid #1f6feb"
+                      : isDead
+                        ? "1px solid var(--border)"
+                        : "1px solid var(--border)",
+                  borderRadius: 16,
+                  padding: "16px 8px 12px",
+                  textAlign: "center",
+                  opacity: isDead ? 0.4 : 1,
+                  transition: "all .3s ease",
+                  boxShadow: isThinking
+                    ? "0 0 20px var(--gold-dim)"
+                    : isMe
+                      ? "0 0 16px #1f6feb22"
+                      : "none",
+                  animation: isThinking ? "glow-pulse 2s infinite" : "none",
+                }}
               >
-                刷新
-              </button>
-            </div>
-          )}
+                {/* Avatar */}
+                <div
+                  style={{
+                    fontSize: 36,
+                    marginBottom: 6,
+                    filter: isDead ? "grayscale(1)" : "none",
+                    transition: "filter .3s",
+                  }}
+                >
+                  {isDead ? "💀" : AVATARS[p.seat]}
+                </div>
+                {/* Name */}
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: isMe ? "#58a6ff" : "var(--text)",
+                    marginBottom: 2,
+                  }}
+                >
+                  {isMe ? "你" : PLAYER_NAMES[p.seat]}
+                </div>
+                <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                  {p.seat} 号座位
+                </div>
+                {/* Role reveal */}
+                {revealRole && (
+                  <div
+                    style={{
+                      marginTop: 6,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: ROLE_COLOR[revealRole] || "var(--text)",
+                      background: `${ROLE_COLOR[revealRole] || "#fff"}18`,
+                      borderRadius: 8,
+                      padding: "3px 8px",
+                      display: "inline-block",
+                    }}
+                  >
+                    {roleIcon(revealRole)} {roleCn(revealRole)}
+                  </div>
+                )}
+                {/* Status badge */}
+                {isDead && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: 8,
+                      right: 8,
+                      fontSize: 10,
+                      color: "var(--red)",
+                      fontWeight: 600,
+                    }}
+                  >
+                    出局
+                  </div>
+                )}
+                {isMe && !isDead && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: 8,
+                      right: 8,
+                      fontSize: 9,
+                      background: "#1f6feb",
+                      color: "#fff",
+                      padding: "2px 6px",
+                      borderRadius: 6,
+                      fontWeight: 600,
+                    }}
+                  >
+                    ME
+                  </div>
+                )}
+                {/* Thinking indicator */}
+                {isThinking && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: -6,
+                      left: "50%",
+                      transform: "translateX(-50%)",
+                      background: "var(--gold)",
+                      color: "#000",
+                      fontSize: 10,
+                      fontWeight: 700,
+                      padding: "2px 8px",
+                      borderRadius: 8,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    思考中…
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
 
-          {aiThinkingSeat !== null && (
+        {/* ═══ 游戏结束面板 ═══ */}
+        {isOver && (
+          <div
+            className="card card-glow animate-slide"
+            style={{ marginBottom: 20, textAlign: "center", padding: 32 }}
+          >
+            <div style={{ fontSize: 56, marginBottom: 12 }}>
+              {s.winner === "wolf" ? "🐺" : "🎉"}
+            </div>
+            <h2
+              style={{
+                margin: "0 0 8px",
+                fontSize: "1.6rem",
+                fontWeight: 900,
+                color:
+                  s.winner === "wolf" ? "var(--red)" : "var(--green)",
+              }}
+            >
+              {s.winner === "wolf" ? "狼人阵营获胜" : "好人阵营获胜"}
+            </h2>
+            <p style={{ color: "var(--text-muted)", margin: "0 0 20px" }}>
+              {s.winner === "wolf"
+                ? "狼人成功隐藏了自己，好人未能识破欺骗。"
+                : "好人齐心协力，将所有狼人放逐出局！"}
+            </p>
+            <Link href="/" style={{ display: "inline-block" }}>
+              <button
+                className="primary"
+                style={{ padding: "14px 40px", fontSize: 16 }}
+              >
+                再来一局
+              </button>
+            </Link>
+          </div>
+        )}
+
+        {/* ═══ 主内容区：时间线 + 侧栏 ═══ */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 340px",
+            gap: 16,
+          }}
+        >
+          {/* ── 公开信息时间线 ── */}
+          <div>
             <div
               style={{
                 display: "flex",
                 alignItems: "center",
                 gap: 8,
-                color: "#d29922",
-                fontSize: 14,
+                marginBottom: 10,
               }}
             >
-              <span className="pulse-dot" />
-              <span>
-                {aiThinkingSeat} 号 AI 玩家正在{currentThinkingPhaseLabel}…
-              </span>
-            </div>
-          )}
-
-          {isMyTurn && s.phase === "night_wolf" && (
-            <ActionPanel
-              title="🐺 选择今晚刀杀的目标"
-              subtitle="与狼队友选择同一目标才能成功击杀，选错则空刀"
-              targets={aliveTargets}
-              onPick={(t) =>
-                onHumanAction(() => submitWolfPick(sessionId, humanSeat, t))
-              }
-              disabled={busy}
-              humanSeat={humanSeat}
-            />
-          )}
-
-          {isMyTurn && s.phase === "night_seer" && (
-            <ActionPanel
-              title="🔮 选择今晚查验的目标"
-              subtitle="查验结果仅你自己可见，选择你最怀疑的玩家"
-              targets={aliveTargets}
-              onPick={(t) =>
-                onHumanAction(() =>
-                  submitSeerPick(sessionId, humanSeat, t),
-                )
-              }
-              disabled={busy}
-              humanSeat={humanSeat}
-            />
-          )}
-
-          {isMyTurn && s.phase === "day_speech" && (
-            <div>
-              <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>
-                💬 轮到你发言（{humanSeat} 号）
-              </h3>
-              <p
+              <span style={{ fontSize: 18 }}>📜</span>
+              <h3
                 style={{
-                  color: "#8b949e",
-                  fontSize: 13,
-                  margin: "0 0 10px",
+                  fontSize: 15,
+                  margin: 0,
+                  color: "var(--text-muted)",
+                  fontWeight: 600,
                 }}
               >
-                你的发言将公开展示给所有玩家，请尽量表现得自然
-              </p>
-              <textarea
-                value={speech}
-                onChange={(e) => setSpeech(e.target.value)}
-                rows={3}
-                placeholder="说点什么…（分析局势、指认嫌疑人、为自己辩护）"
-              />
-              <div style={{ marginTop: 8, textAlign: "right" }}>
-                <button
-                  className="primary"
-                  disabled={busy || !speech.trim()}
-                  onClick={() =>
-                    onHumanAction(async () => {
-                      const v = await submitSpeech(
-                        sessionId,
-                        humanSeat,
-                        speech.trim(),
-                      );
-                      setSpeech("");
-                      setS(v);
-                      return v;
-                    })
-                  }
+                公开信息
+              </h3>
+            </div>
+            <div
+              ref={timelineRef}
+              className="card"
+              style={{ maxHeight: 520, overflowY: "auto", padding: 0 }}
+            >
+              {s.public_events.length === 0 && (
+                <div
+                  style={{
+                    padding: 40,
+                    textAlign: "center",
+                    color: "var(--text-dim)",
+                  }}
                 >
-                  发送发言
-                </button>
+                  <div style={{ fontSize: 32, marginBottom: 8 }}>🌙</div>
+                  <div style={{ fontSize: 13 }}>夜幕降临，等待天亮…</div>
+                </div>
+              )}
+              {s.public_events.map((ev, i) => {
+                const meta = (ev.meta || {}) as Record<string, unknown>;
+
+                /* ── 发言 ── */
+                if (ev.kind === "speech") {
+                  const sp = meta.speaker as number | undefined;
+                  const isHuman = sp === humanSeat;
+                  return (
+                    <div
+                      key={i}
+                      className="animate-fade"
+                      style={{
+                        padding: "14px 18px",
+                        borderBottom:
+                          i < s.public_events.length - 1
+                            ? "1px solid var(--border)"
+                            : "none",
+                        background: isHuman
+                          ? "linear-gradient(90deg, #1f6feb08, transparent)"
+                          : "transparent",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 10,
+                          marginBottom: 8,
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: 24,
+                            width: 36,
+                            height: 36,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            background: `${SEAT_COLORS[sp ?? 0]}18`,
+                            borderRadius: 10,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {typeof sp === "number" ? AVATARS[sp] : "❓"}
+                        </span>
+                        <div style={{ flex: 1 }}>
+                          <span
+                            style={{
+                              fontSize: 13,
+                              fontWeight: 700,
+                              color: isHuman
+                                ? "#58a6ff"
+                                : SEAT_COLORS[sp ?? 0],
+                            }}
+                          >
+                            {typeof sp === "number"
+                              ? seatName(sp, humanSeat)
+                              : "???"}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: 11,
+                              color: "var(--text-dim)",
+                              marginLeft: 6,
+                            }}
+                          >
+                            {typeof sp === "number" ? sp : "?"} 号 · 第{" "}
+                            {ev.day} 天
+                          </span>
+                        </div>
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 14,
+                          lineHeight: 1.8,
+                          padding: "10px 14px",
+                          background: isHuman
+                            ? "var(--blue-dim)"
+                            : "var(--bg-deep)",
+                          borderRadius: 12,
+                          borderLeft: `3px solid ${isHuman ? "var(--blue)" : SEAT_COLORS[sp ?? 0] + "66"}`,
+                          color: "var(--text)",
+                        }}
+                      >
+                        {ev.text}
+                      </div>
+                    </div>
+                  );
+                }
+
+                /* ── 投票 ── */
+                if (ev.kind === "vote_cast") {
+                  const voter = meta.voter as number | undefined;
+                  const target = meta.target as number | undefined;
+                  const isHumanVote = voter === humanSeat;
+                  return (
+                    <div
+                      key={i}
+                      className="animate-fade"
+                      style={{
+                        padding: "10px 18px",
+                        borderBottom:
+                          i < s.public_events.length - 1
+                            ? "1px solid var(--border)"
+                            : "none",
+                        background: isHumanVote
+                          ? "var(--purple-dim)"
+                          : "var(--bg-deep)",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                      }}
+                    >
+                      <span style={{ fontSize: 20 }}>
+                        {typeof voter === "number" ? AVATARS[voter] : "❓"}
+                      </span>
+                      <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
+                        <strong
+                          style={{
+                            color: isHumanVote
+                              ? "#58a6ff"
+                              : SEAT_COLORS[voter ?? 0],
+                          }}
+                        >
+                          {typeof voter === "number"
+                            ? seatName(voter, humanSeat)
+                            : "?"}
+                        </strong>{" "}
+                        投票放逐{" "}
+                        <strong style={{ color: "var(--red)" }}>
+                          {typeof target === "number"
+                            ? `${seatName(target, humanSeat)}（${target}号）`
+                            : "?"}
+                        </strong>
+                      </div>
+                    </div>
+                  );
+                }
+
+                /* ── 系统消息 ── */
+                return (
+                  <div
+                    key={i}
+                    className="animate-fade"
+                    style={{
+                      padding: "12px 18px",
+                      borderBottom:
+                        i < s.public_events.length - 1
+                          ? "1px solid var(--border)"
+                          : "none",
+                      background:
+                        "linear-gradient(90deg, var(--bg-deep), transparent)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 13,
+                        color: "var(--gold)",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <span>⚡</span>
+                      <span>{ev.text}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* ── 右侧栏 ── */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {/* AI 内心独白 */}
+            <div>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  marginBottom: 10,
+                }}
+              >
+                <span style={{ fontSize: 18 }}>🧠</span>
+                <h3
+                  style={{
+                    fontSize: 15,
+                    margin: 0,
+                    color: "var(--text-muted)",
+                    fontWeight: 600,
+                  }}
+                >
+                  AI 内心独白
+                </h3>
+              </div>
+              <div
+                className="card"
+                style={{
+                  maxHeight: 340,
+                  overflowY: "auto",
+                  padding: 14,
+                }}
+              >
+                {Object.keys(s.inner_monologues).length === 0 && (
+                  <p
+                    style={{
+                      color: "var(--text-dim)",
+                      textAlign: "center",
+                      fontSize: 13,
+                      padding: "20px 0",
+                    }}
+                  >
+                    AI 行动后将显示其内心想法
+                  </p>
+                )}
+                {Object.entries(s.inner_monologues).map(([seat, lines]) => (
+                  <div key={seat} style={{ marginBottom: 14 }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        marginBottom: 6,
+                      }}
+                    >
+                      <span style={{ fontSize: 20 }}>
+                        {AVATARS[Number(seat)]}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 700,
+                          color: SEAT_COLORS[Number(seat)],
+                        }}
+                      >
+                        {PLAYER_NAMES[Number(seat)]}
+                      </span>
+                      {aiThinkingSeat === Number(seat) && (
+                        <span className="pulse-dot" />
+                      )}
+                    </div>
+                    {lines.map((line, li) => (
+                      <div
+                        key={li}
+                        style={{
+                          fontSize: 12,
+                          color: "var(--text-muted)",
+                          padding: "8px 12px",
+                          background: "var(--bg-deep)",
+                          borderRadius: 10,
+                          marginBottom: 4,
+                          fontStyle: "italic",
+                          lineHeight: 1.7,
+                          borderLeft: `2px solid ${SEAT_COLORS[Number(seat)]}44`,
+                        }}
+                      >
+                        {line}
+                      </div>
+                    ))}
+                  </div>
+                ))}
               </div>
             </div>
-          )}
 
-          {isMyTurn && s.phase === "day_vote" && (
-            <ActionPanel
-              title="🗳️ 投票放逐"
-              subtitle="选择你认为最可疑的玩家进行投票"
-              targets={aliveTargets}
-              onPick={(t) =>
-                onHumanAction(() =>
-                  submitVote(sessionId, humanSeat, t),
-                )
-              }
-              disabled={busy}
-              humanSeat={humanSeat}
-            />
-          )}
+            {/* 查验记录 */}
+            {s.seer_checks && s.seer_checks.length > 0 && (
+              <div>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    marginBottom: 10,
+                  }}
+                >
+                  <span style={{ fontSize: 18 }}>🔮</span>
+                  <h3
+                    style={{
+                      fontSize: 15,
+                      margin: 0,
+                      color: "var(--purple)",
+                      fontWeight: 600,
+                    }}
+                  >
+                    查验记录
+                  </h3>
+                </div>
+                <div className="card" style={{ padding: 14 }}>
+                  {s.seer_checks.map((c, ci) => (
+                    <div
+                      key={ci}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                        padding: "8px 0",
+                        borderBottom:
+                          ci < s.seer_checks!.length - 1
+                            ? "1px solid var(--border)"
+                            : "none",
+                      }}
+                    >
+                      <span style={{ fontSize: 20 }}>
+                        {AVATARS[c.target_seat]}
+                      </span>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>
+                          {PLAYER_NAMES[c.target_seat]}（{c.target_seat}号）
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 700,
+                            color: c.is_wolf
+                              ? "var(--red)"
+                              : "var(--green)",
+                          }}
+                        >
+                          {c.is_wolf ? "🐺 狼人" : "👤 好人"}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
-      )}
 
-      {s.error && (
-        <div
-          className="card"
-          style={{ marginTop: 16, borderColor: "#f85149" }}
-        >
-          <p style={{ color: "#f85149", margin: 0 }}>{s.error}</p>
-          <Link href="/" style={{ display: "inline-block", marginTop: 8 }}>
-            <button className="primary">返回大厅重新开局</button>
-          </Link>
-        </div>
-      )}
+        {/* ═══ 操作面板 ═══ */}
+        {!isOver && !s.error && (
+          <div
+            className="card card-glow"
+            style={{
+              marginTop: 20,
+              padding: 24,
+            }}
+          >
+            {!isMyTurn && aiThinkingSeat === null && !busy && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 12,
+                  padding: "8px 0",
+                }}
+              >
+                <span style={{ color: "var(--text-dim)", fontSize: 14 }}>
+                  等待其他玩家行动…
+                </span>
+                <button
+                  onClick={() => void onHumanAction(refresh)}
+                  style={{ fontSize: 13 }}
+                >
+                  刷新
+                </button>
+              </div>
+            )}
 
-      {/* 全局脉冲动画 */}
-      <style jsx global>{`
-        @keyframes pulse {
-          0%,
-          100% {
-            opacity: 1;
-          }
-          50% {
-            opacity: 0.3;
-          }
-        }
-        .pulse-dot {
-          display: inline-block;
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-          background: #d29922;
-          animation: pulse 1.2s ease-in-out infinite;
-        }
-      `}</style>
-    </main>
+            {aiThinkingSeat !== null && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 10,
+                  padding: "8px 0",
+                  color: "var(--gold)",
+                  fontSize: 14,
+                }}
+              >
+                <span style={{ fontSize: 28 }}>
+                  {AVATARS[aiThinkingSeat]}
+                </span>
+                <span>
+                  <strong>{PLAYER_NAMES[aiThinkingSeat]}</strong> 正在思考…
+                </span>
+                <span className="pulse-dot" />
+              </div>
+            )}
+
+            {isMyTurn && s.phase === "night_wolf" && (
+              <TargetPanel
+                icon="🐺"
+                title="选择刀杀目标"
+                subtitle="与狼队友选择同一目标才能成功击杀"
+                targets={aliveTargets}
+                onPick={(t) =>
+                  onHumanAction(() =>
+                    submitWolfPick(sessionId, humanSeat, t),
+                  )
+                }
+                disabled={busy}
+                humanSeat={humanSeat}
+                variant="wolf"
+              />
+            )}
+
+            {isMyTurn && s.phase === "night_seer" && (
+              <TargetPanel
+                icon="🔮"
+                title="选择查验目标"
+                subtitle="查验结果仅你自己可见"
+                targets={aliveTargets}
+                onPick={(t) =>
+                  onHumanAction(() =>
+                    submitSeerPick(sessionId, humanSeat, t),
+                  )
+                }
+                disabled={busy}
+                humanSeat={humanSeat}
+                variant="seer"
+              />
+            )}
+
+            {isMyTurn && s.phase === "day_speech" && (
+              <div>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    marginBottom: 12,
+                  }}
+                >
+                  <span style={{ fontSize: 28 }}>💬</span>
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 700 }}>
+                      轮到你发言
+                    </div>
+                    <div
+                      style={{ fontSize: 12, color: "var(--text-muted)" }}
+                    >
+                      你的发言将公开展示给所有玩家
+                    </div>
+                  </div>
+                </div>
+                <textarea
+                  value={speech}
+                  onChange={(e) => setSpeech(e.target.value)}
+                  rows={3}
+                  placeholder="分析局势、指认嫌疑人、为自己辩护…"
+                  style={{ borderRadius: 14, padding: 14 }}
+                />
+                <div style={{ marginTop: 10, textAlign: "right" }}>
+                  <button
+                    className="primary"
+                    disabled={busy || !speech.trim()}
+                    onClick={() =>
+                      onHumanAction(async () => {
+                        const v = await submitSpeech(
+                          sessionId,
+                          humanSeat,
+                          speech.trim(),
+                        );
+                        setSpeech("");
+                        setS(v);
+                        return v;
+                      })
+                    }
+                    style={{ padding: "12px 32px", fontSize: 15 }}
+                  >
+                    发送发言
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isMyTurn && s.phase === "day_vote" && (
+              <TargetPanel
+                icon="🗳️"
+                title="投票放逐"
+                subtitle="选择你认为最可疑的玩家"
+                targets={aliveTargets}
+                onPick={(t) =>
+                  onHumanAction(() =>
+                    submitVote(sessionId, humanSeat, t),
+                  )
+                }
+                disabled={busy}
+                humanSeat={humanSeat}
+                variant="vote"
+              />
+            )}
+          </div>
+        )}
+
+        {s.error && (
+          <div
+            className="card animate-fade"
+            style={{
+              marginTop: 20,
+              borderColor: "var(--red)",
+              background: "var(--red-dim)",
+              textAlign: "center",
+              padding: 24,
+            }}
+          >
+            <p
+              style={{ color: "var(--red)", margin: "0 0 12px", fontSize: 14 }}
+            >
+              {s.error}
+            </p>
+            <Link href="/">
+              <button className="primary">返回大厅重新开局</button>
+            </Link>
+          </div>
+        )}
+      </main>
+    </div>
   );
 }
 
-function ActionPanel({
+/* ─── 目标选择面板 ─── */
+
+function TargetPanel({
+  icon,
   title,
   subtitle,
   targets,
   onPick,
   disabled,
   humanSeat,
+  variant,
 }: {
+  icon: string;
   title: string;
   subtitle: string;
   targets: { seat: number }[];
   onPick: (seat: number) => void;
   disabled: boolean;
   humanSeat: number;
+  variant: "wolf" | "seer" | "vote";
 }) {
   return (
     <div>
-      <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>{title}</h3>
-      <p style={{ color: "#8b949e", fontSize: 13, margin: "0 0 12px" }}>
-        {subtitle}
-      </p>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          marginBottom: 14,
+        }}
+      >
+        <span style={{ fontSize: 28 }}>{icon}</span>
+        <div>
+          <div style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
+          <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            {subtitle}
+          </div>
+        </div>
+      </div>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))",
+          gap: 10,
+        }}
+      >
         {targets.map((p) => (
           <button
             key={p.seat}
+            className={`game-btn ${variant}`}
             disabled={disabled}
             onClick={() => onPick(p.seat)}
             style={{
-              minWidth: 80,
-              padding: "8px 16px",
-              fontSize: 14,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 6,
+              padding: "14px 12px",
             }}
           >
-            {p.seat} 号
+            <span style={{ fontSize: 28 }}>{AVATARS[p.seat]}</span>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>
+              {PLAYER_NAMES[p.seat]}
+            </span>
+            <span style={{ fontSize: 11, color: "var(--text-dim)" }}>
+              {p.seat} 号
+            </span>
           </button>
         ))}
       </div>
